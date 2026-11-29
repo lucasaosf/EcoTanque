@@ -6,8 +6,6 @@ import {
   salvarPostos, 
   filtrarEOrdenarPostos, 
   buscarPostosReaisOSM,
-  gerarPostosLocaisGps,
-  calcularDistanciaKm,
   obterUltimaPosicaoSalva,
   salvarUltimaPosicao
 } from './services/postoService';
@@ -112,12 +110,16 @@ export const App: React.FC = () => {
       setRastreandoAoVivo(true);
       setCarregandoGPS(false);
 
-      // Injeta postos locais densos ao redor do GPS
-      const postosLocais = gerarPostosLocaisGps(coords.lat, coords.lng);
-      setPostos((anteriores) => {
-        const combinados = [...postosLocais, ...anteriores.filter(a => !postosLocais.some(b => b.id === a.id))];
-        salvarPostos(combinados);
-        return combinados;
+      // Busca postos físicos reais com coordenadas exatas via OpenStreetMap
+      buscarPostosReaisOSM(coords.lat, coords.lng, raioKm).then((postosReais) => {
+        if (postosReais.length > 0) {
+          setPostos((anteriores) => {
+            const idsReais = new Set(postosReais.map((p) => p.id));
+            const combinados = [...postosReais, ...anteriores.filter((a) => !idsReais.has(a.id))];
+            salvarPostos(combinados);
+            return combinados;
+          });
+        }
       });
 
       // Busca o nome da localidade em segundo plano com suporte a cache offline
@@ -154,11 +156,15 @@ export const App: React.FC = () => {
         setRastreandoAoVivo(true);
         setCarregandoGPS(false);
 
-        const postosLocais = gerarPostosLocaisGps(coords.lat, coords.lng);
-        setPostos((anteriores) => {
-          const combinados = [...postosLocais, ...anteriores.filter(a => !postosLocais.some(b => b.id === a.id))];
-          salvarPostos(combinados);
-          return combinados;
+        // Busca postos físicos reais com coordenadas exatas via OpenStreetMap
+        buscarPostosReaisOSM(coords.lat, coords.lng, raioKm).then((postosReais) => {
+          if (!montado || postosReais.length === 0) return;
+          setPostos((anteriores) => {
+            const idsReais = new Set(postosReais.map((p) => p.id));
+            const combinados = [...postosReais, ...anteriores.filter((a) => !idsReais.has(a.id))];
+            salvarPostos(combinados);
+            return combinados;
+          });
         });
 
         obterNomeLocalidade(coords.lat, coords.lng).then((nome) => {
@@ -277,18 +283,29 @@ export const App: React.FC = () => {
     };
   }, [rastreandoAoVivo, postoDestino, tracarRota]);
 
-  // Garante sempre uma rede rica e densa de postos ao redor de qualquer coordenada selecionada
+  // Garante busca automática de postos reais com coordenadas exatas ao navegar pelo mapa ou mudar raio
   useEffect(() => {
-    const postosNoRaio = postos.filter(p => calcularDistanciaKm(lat, lng, p.lat, p.lng) <= 15);
-    if (postosNoRaio.length < 6) {
-      const adicionais = gerarPostosLocaisGps(lat, lng);
-      setPostos(prev => {
-        const combinados = [...adicionais, ...prev.filter(p => !adicionais.some(a => a.id === p.id))];
-        salvarPostos(combinados);
-        return combinados;
-      });
-    }
-  }, [lat, lng]);
+    let cancelado = false;
+    const timer = setTimeout(async () => {
+      try {
+        const postosReais = await buscarPostosReaisOSM(lat, lng, raioKm);
+        if (cancelado || postosReais.length === 0) return;
+        setPostos((prev) => {
+          const idsReais = new Set(postosReais.map((p) => p.id));
+          const combinados = [...postosReais, ...prev.filter((p) => !idsReais.has(p.id))];
+          salvarPostos(combinados);
+          return combinados;
+        });
+      } catch (e) {
+        console.warn('Erro ao atualizar postos reais da coordenada', e);
+      }
+    }, 450);
+
+    return () => {
+      cancelado = true;
+      clearTimeout(timer);
+    };
+  }, [lat, lng, raioKm]);
 
   // Postos filtrados e ordenados
   const postosProcessados = useMemo(() => {

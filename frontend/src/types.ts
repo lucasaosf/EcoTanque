@@ -5,7 +5,7 @@ export type CombustivelTipo =
   | 'diesel_s10' 
   | 'gnv';
 
-export type Bandeira = 'Petrobras' | 'Shell' | 'Ipiranga' | 'Ale' | 'Branca' | 'Outras';
+export type Bandeira = 'Petrobras' | 'Shell' | 'Ipiranga' | 'Ale' | 'Total' | 'Branca' | 'Outras';
 
 export interface PrecosPosto {
   gasolina_comum?: number | null;

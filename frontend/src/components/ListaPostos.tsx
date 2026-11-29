@@ -148,7 +148,7 @@ export const ListaPostos: React.FC<ListaPostosProps> = ({
 
                   {/* Botão de Rotas (Google Maps) */}
                   <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${posto.lat},${posto.lng}&travelmode=driving`}
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${Number(posto.lat).toFixed(6)},${Number(posto.lng).toFixed(6)}&travelmode=driving`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="p-2 sm:px-2.5 sm:py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all border border-slate-700"
@@ -160,7 +160,7 @@ export const ListaPostos: React.FC<ListaPostosProps> = ({
 
                   {/* Botão de Waze */}
                   <a
-                    href={`https://waze.com/ul?ll=${posto.lat},${posto.lng}&navigate=yes`}
+                    href={`https://waze.com/ul?ll=${Number(posto.lat).toFixed(6)},${Number(posto.lng).toFixed(6)}&navigate=yes`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="p-2 sm:px-3 sm:py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition-all"

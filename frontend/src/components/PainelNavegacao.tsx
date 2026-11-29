@@ -132,7 +132,7 @@ export const PainelNavegacao: React.FC<PainelNavegacaoProps> = ({
         {/* Botões de Ação para Google Maps e Waze */}
         <div className="grid grid-cols-2 gap-2 pt-1">
           <a
-            href={`https://www.google.com/maps/dir/?api=1&destination=${posto.lat},${posto.lng}&travelmode=driving`}
+            href={`https://www.google.com/maps/dir/?api=1&destination=${Number(posto.lat).toFixed(6)},${Number(posto.lng).toFixed(6)}&travelmode=driving`}
             target="_blank"
             rel="noopener noreferrer"
             className="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-900/30 transition-all hover:scale-102"
@@ -142,7 +142,7 @@ export const PainelNavegacao: React.FC<PainelNavegacaoProps> = ({
           </a>
 
           <a
-            href={`https://waze.com/ul?ll=${posto.lat},${posto.lng}&navigate=yes`}
+            href={`https://waze.com/ul?ll=${Number(posto.lat).toFixed(6)},${Number(posto.lng).toFixed(6)}&navigate=yes`}
             target="_blank"
             rel="noopener noreferrer"
             className="py-2.5 px-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg shadow-blue-900/30 transition-all hover:scale-102"
