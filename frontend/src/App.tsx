@@ -52,6 +52,7 @@ export const App: React.FC = () => {
   const [lat, setLat] = useState<number>(posicaoCache?.lat ?? -23.5682);
   const [lng, setLng] = useState<number>(posicaoCache?.lng ?? -46.6534);
   const [cidadeNome, setCidadeNome] = useState<string>(posicaoCache?.cidadeNome ?? 'São Paulo (SP)');
+  const [gpsReal, setGpsReal] = useState<{ lat: number; lng: number } | null>(null);
   const [carregandoGPS, setCarregandoGPS] = useState<boolean>(false);
   const [mensagemGPS, setMensagemGPS] = useState<string | null>(null);
   const [rastreandoAoVivo, setRastreandoAoVivo] = useState<boolean>(false);
@@ -107,6 +108,7 @@ export const App: React.FC = () => {
     if (coords) {
       setLat(coords.lat);
       setLng(coords.lng);
+      setGpsReal({ lat: coords.lat, lng: coords.lng });
       setRastreandoAoVivo(true);
       setCarregandoGPS(false);
 
@@ -153,6 +155,7 @@ export const App: React.FC = () => {
       if (coords) {
         setLat(coords.lat);
         setLng(coords.lng);
+        setGpsReal({ lat: coords.lat, lng: coords.lng });
         setRastreandoAoVivo(true);
         setCarregandoGPS(false);
 
@@ -187,6 +190,43 @@ export const App: React.FC = () => {
       montado = false;
     };
   }, []);
+
+  // Busca postos em uma área remota ou navegada no mapa (para conferir com antecedência sem estar lá)
+  const handleBuscarNestaArea = useCallback(async (novaLat: number, novaLng: number, nomeLocalidade?: string) => {
+    setLat(novaLat);
+    setLng(novaLng);
+    setRastreandoAoVivo(false); // Pausa para o GPS físico não sobrescrever a exploração antecipada
+    setSincronizandoDados(true);
+    setPostoDestino(null);
+    setRotaAtiva(null);
+
+    if (nomeLocalidade) {
+      setCidadeNome(nomeLocalidade);
+      salvarUltimaPosicao(novaLat, novaLng, nomeLocalidade);
+    } else {
+      obterNomeLocalidade(novaLat, novaLng).then((nome) => {
+        const final = (nome && nome !== 'Sua Localização GPS') ? nome : 'Área Selecionada';
+        setCidadeNome(final);
+        salvarUltimaPosicao(novaLat, novaLng, final);
+      });
+    }
+
+    try {
+      const postosReais = await buscarPostosReaisOSM(novaLat, novaLng, raioKm);
+      if (postosReais.length > 0) {
+        setPostos((anteriores) => {
+          const idsReais = new Set(postosReais.map((p) => p.id));
+          const combinados = [...postosReais, ...anteriores.filter((a) => !idsReais.has(a.id))];
+          salvarPostos(combinados);
+          return combinados;
+        });
+      }
+    } catch (e) {
+      console.warn('Erro ao carregar postos da área selecionada:', e);
+    } finally {
+      setSincronizandoDados(false);
+    }
+  }, [raioKm]);
 
   // Sincronização Automática dos Dados e Preços
   const sincronizarDadosAutomaticamente = useCallback(async (forcarGPS = false) => {
@@ -509,6 +549,11 @@ export const App: React.FC = () => {
               rotaAtiva={rotaAtiva}
               estaOnline={estaOnline}
               onAlternarParaLista={() => setVisualizacao('lista')}
+              onBuscarNestaArea={handleBuscarNestaArea}
+              onVoltarAoGPS={obterLocalizacaoGPS}
+              gpsReal={gpsReal}
+              cidadeAtualNome={cidadeNome}
+              carregandoPostos={sincronizandoDados}
             />
 
             {/* Painel de Navegação Ativa (quando um posto é clicado) */}

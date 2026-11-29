@@ -1,9 +1,21 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import L from 'leaflet';
-import { Layers, LocateFixed, Crosshair, Map as MapIcon, Radio } from 'lucide-react';
+import { 
+  Layers, 
+  LocateFixed, 
+  Map as MapIcon, 
+  Radio, 
+  Search, 
+  X, 
+  Loader2, 
+  MapPin, 
+  Compass 
+} from 'lucide-react';
 import type { Posto, CombustivelTipo } from '../types';
 import { obterEstiloBandeira } from '../types';
 import type { RotaDetalhada } from '../services/routingService';
+import { calcularDistanciaKm } from '../services/postoService';
+import { geocodificarLocalidade, type ResultadoBuscaLocal } from '../services/gpsService';
 
 interface MapaProps {
   postos: Posto[];
@@ -16,6 +28,11 @@ interface MapaProps {
   rotaAtiva?: RotaDetalhada | null;
   estaOnline?: boolean;
   onAlternarParaLista?: () => void;
+  onBuscarNestaArea: (lat: number, lng: number, nomeLocalidade?: string) => void;
+  onVoltarAoGPS?: () => void;
+  gpsReal?: { lat: number; lng: number } | null;
+  cidadeAtualNome?: string;
+  carregandoPostos?: boolean;
 }
 
 // Configurações das camadas de satélite e ruas (Google Maps Hybrid & Vector)
@@ -47,6 +64,11 @@ export const Mapa: React.FC<MapaProps> = ({
   rotaAtiva,
   estaOnline = true,
   onAlternarParaLista,
+  onBuscarNestaArea,
+  onVoltarAoGPS,
+  gpsReal,
+  cidadeAtualNome,
+  carregandoPostos = false,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -55,10 +77,83 @@ export const Mapa: React.FC<MapaProps> = ({
   const userMarkerRef = useRef<L.Marker | null>(null);
   const userCircleRef = useRef<L.Circle | null>(null);
   const routePolylineRef = useRef<L.Polyline | null>(null);
+  const usuarioCoordsRef = useRef({ lat: usuarioLat, lng: usuarioLng });
+  usuarioCoordsRef.current = { lat: usuarioLat, lng: usuarioLng };
 
-  // Estados interativos solicitados pelo usuário
-  const [tipoCamada, setTipoCamada] = useState<'satelite' | 'ruas'>('satelite'); // Inicia em satélite conforme solicitado
+  // Estados interativos
+  const [tipoCamada, setTipoCamada] = useState<'satelite' | 'ruas'>('satelite');
   const [mapaDeslocado, setMapaDeslocado] = useState<boolean>(false);
+  const [mostrarBotaoBuscarArea, setMostrarBotaoBuscarArea] = useState<boolean>(false);
+  const [centroExploracao, setCentroExploracao] = useState<{ lat: number; lng: number } | null>(null);
+
+  // Estados para busca antecipada por cidade/bairro
+  const [termoBusca, setTermoBusca] = useState<string>('');
+  const [sugestoes, setSugestoes] = useState<ResultadoBuscaLocal[]>([]);
+  const [buscandoSugestoes, setBuscandoSugestoes] = useState<boolean>(false);
+  const [campoBuscaFocado, setCampoBuscaFocado] = useState<boolean>(false);
+
+  // Verifica se o usuário está visualizando/explorando uma área diferente do seu GPS físico
+  const estaExplorando = Boolean(
+    gpsReal && calcularDistanciaKm(gpsReal.lat, gpsReal.lng, usuarioLat, usuarioLng) > 1.2
+  );
+
+  // Debounce para autocomplete de localidades (cidades, bairros ou ruas)
+  useEffect(() => {
+    if (!termoBusca || termoBusca.trim().length < 2) {
+      setSugestoes([]);
+      return;
+    }
+    let cancelado = false;
+    setBuscandoSugestoes(true);
+    const timer = setTimeout(async () => {
+      const res = await geocodificarLocalidade(termoBusca);
+      if (!cancelado) {
+        setSugestoes(res);
+        setBuscandoSugestoes(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelado = true;
+      clearTimeout(timer);
+    };
+  }, [termoBusca]);
+
+  // Executa busca antecipada ao selecionar uma localidade sugerida
+  const handleSelecionarSugestao = (item: ResultadoBuscaLocal) => {
+    setTermoBusca('');
+    setSugestoes([]);
+    setCampoBuscaFocado(false);
+    setMostrarBotaoBuscarArea(false);
+
+    const map = mapInstanceRef.current;
+    if (map) {
+      map.flyTo([item.lat, item.lng], 14, { animate: true, duration: 1.2 });
+    }
+
+    onBuscarNestaArea(item.lat, item.lng, item.nomeFormatado);
+  };
+
+  // Dispara a busca de postos na área central atual da tela do mapa
+  const handleBuscarAreaAtual = () => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const center = centroExploracao || { lat: map.getCenter().lat, lng: map.getCenter().lng };
+    setMostrarBotaoBuscarArea(false);
+    setMapaDeslocado(false);
+    onBuscarNestaArea(center.lat, center.lng);
+  };
+
+  // Retorna à localização real do GPS do celular
+  const handleVoltarAoGPS = () => {
+    setMostrarBotaoBuscarArea(false);
+    setMapaDeslocado(false);
+    if (onVoltarAoGPS) {
+      onVoltarAoGPS();
+    } else {
+      centralizarLocalizacao();
+    }
+  };
 
   // 1. Inicialização do mapa Leaflet
   useEffect(() => {
@@ -86,9 +181,53 @@ export const Mapa: React.FC<MapaProps> = ({
       // Camada para os marcadores de postos
       markersLayerRef.current = L.layerGroup().addTo(map);
 
-      // Detecta quando o usuário arrasta/move o mapa para exibir o botão de recentralizar
+      // Detecta quando o usuário arrasta o mapa para habilitar busca na nova área
       map.on('dragstart', () => {
         setMapaDeslocado(true);
+      });
+
+      map.on('dragend', () => {
+        const center = map.getCenter();
+        const dist = calcularDistanciaKm(
+          usuarioCoordsRef.current.lat,
+          usuarioCoordsRef.current.lng,
+          center.lat,
+          center.lng
+        );
+        if (dist > 0.6) {
+          setCentroExploracao({ lat: center.lat, lng: center.lng });
+          setMostrarBotaoBuscarArea(true);
+          setMapaDeslocado(true);
+        }
+      });
+
+      map.on('zoomend', () => {
+        const center = map.getCenter();
+        const dist = calcularDistanciaKm(
+          usuarioCoordsRef.current.lat,
+          usuarioCoordsRef.current.lng,
+          center.lat,
+          center.lng
+        );
+        if (dist > 0.8) {
+          setCentroExploracao({ lat: center.lat, lng: center.lng });
+          setMostrarBotaoBuscarArea(true);
+        }
+      });
+
+      // Permite clicar em qualquer ponto do mapa para mirar busca naquela área
+      map.on('click', (e: L.LeafletMouseEvent) => {
+        const dist = calcularDistanciaKm(
+          usuarioCoordsRef.current.lat,
+          usuarioCoordsRef.current.lng,
+          e.latlng.lat,
+          e.latlng.lng
+        );
+        if (dist > 0.4) {
+          setCentroExploracao({ lat: e.latlng.lat, lng: e.latlng.lng });
+          setMostrarBotaoBuscarArea(true);
+          setMapaDeslocado(true);
+        }
       });
 
       mapInstanceRef.current = map;
@@ -408,19 +547,105 @@ export const Mapa: React.FC<MapaProps> = ({
         </div>
       )}
 
-      {/* Legenda de Cores Flutuante no Canto Superior Esquerdo */}
-      <div className="absolute top-3 left-3 z-[1000] bg-slate-900/90 backdrop-blur-md border border-slate-700/80 px-2.5 py-1.5 rounded-lg text-[11px] text-white shadow-2xl flex flex-col gap-1 pointer-events-none">
-        <div className="flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-400/40"></div>
-          <span className="font-semibold">Mais Barato (★)</span>
+      {/* Barra de Busca de Cidades / Bairros / Endereços no Topo do Mapa */}
+      {estaOnline && (
+        <div className="absolute top-3 left-3 right-auto z-[1000] w-64 sm:w-80">
+          <div className="relative">
+            <div className="flex items-center bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-xl px-2.5 py-1.5 shadow-2xl focus-within:border-emerald-500 transition-all">
+              <Search className="w-3.5 h-3.5 text-emerald-400 shrink-0 mr-2" />
+              <input
+                type="text"
+                value={termoBusca}
+                onChange={(e) => setTermoBusca(e.target.value)}
+                onFocus={() => setCampoBuscaFocado(true)}
+                placeholder="Ver outra área (ex: Campinas, Santos...)"
+                className="bg-transparent border-none outline-none text-white placeholder-slate-400 w-full text-xs"
+              />
+              {buscandoSugestoes && <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0 ml-1" />}
+              {termoBusca && (
+                <button
+                  onClick={() => {
+                    setTermoBusca('');
+                    setSugestoes([]);
+                  }}
+                  className="text-slate-400 hover:text-white ml-1 p-0.5"
+                  title="Limpar busca"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Menu Dropdown de Sugestões de Localidades */}
+            {campoBuscaFocado && sugestoes.length > 0 && (
+              <div className="absolute top-full left-0 right-0 mt-1.5 bg-slate-900/98 backdrop-blur-xl border border-slate-700/90 rounded-xl shadow-2xl overflow-hidden z-[1001] max-h-60 overflow-y-auto divide-y divide-slate-800">
+                {sugestoes.map((s, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => handleSelecionarSugestao(s)}
+                    className="w-full text-left px-3 py-2.5 hover:bg-slate-800/90 flex items-center gap-2 text-xs text-slate-200 transition-colors"
+                  >
+                    <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <div className="truncate">
+                      <span className="font-semibold text-white block truncate">{s.nomeFormatado}</span>
+                      <span className="text-[10px] text-slate-400">{s.cidade} - {s.uf}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded-full bg-amber-500"></div>
-          <span>Preço Médio</span>
+      )}
+
+      {/* Botão Flutuante Central: BUSCAR POSTOS NESTA ÁREA (quando o mapa for movido) */}
+      {mostrarBotaoBuscarArea && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-[1000] animate-bounce">
+          <button
+            onClick={handleBuscarAreaAtual}
+            disabled={carregandoPostos}
+            className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-95 text-white font-black text-xs px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 border border-emerald-400 ring-4 ring-emerald-500/30 transition-all cursor-pointer"
+          >
+            {carregandoPostos ? (
+              <Loader2 className="w-4 h-4 text-white animate-spin" />
+            ) : (
+              <Search className="w-4 h-4 text-white" />
+            )}
+            <span>{carregandoPostos ? 'Mapeando postos...' : 'Buscar postos nesta área'}</span>
+          </button>
         </div>
-        <div className="flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded-full bg-rose-500"></div>
-          <span>Mais Alto</span>
+      )}
+
+      {/* Indicador de Modo Exploração com botão de retorno rápido ao GPS */}
+      {estaExplorando && !mostrarBotaoBuscarArea && (
+        <div className="absolute top-14 left-3 z-[999] bg-slate-900/95 backdrop-blur-md border border-amber-500/50 rounded-xl px-2.5 py-1.5 text-[11px] text-amber-200 shadow-2xl flex items-center gap-2 max-w-[260px] sm:max-w-xs">
+          <Compass className="w-3.5 h-3.5 text-amber-400 shrink-0 animate-spin" style={{ animationDuration: '8s' }} />
+          <span className="truncate">
+            Área: <strong className="text-white">{cidadeAtualNome || 'Explorando'}</strong>
+          </span>
+          <button
+            onClick={handleVoltarAoGPS}
+            className="ml-auto px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded text-[10px] shrink-0 shadow transition-all"
+            title="Voltar para a localização do meu GPS"
+          >
+            Meu GPS
+          </button>
+        </div>
+      )}
+
+      {/* Legenda Compacta de Cores no Canto Inferior Esquerdo */}
+      <div className="hidden sm:flex absolute bottom-3 left-3 z-[990] bg-slate-900/90 backdrop-blur-md border border-slate-700/80 px-2.5 py-1 rounded-lg text-[10px] text-white shadow-xl items-center gap-2.5 pointer-events-none">
+        <div className="flex items-center gap-1">
+          <div className="w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-emerald-400/40"></div>
+          <span className="font-semibold text-emerald-300">Mais Barato</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <div className="w-2 h-2 rounded-full bg-amber-500"></div>
+          <span className="text-amber-300">Médio</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <div className="w-2 h-2 rounded-full bg-rose-500"></div>
+          <span className="text-rose-300">Mais Alto</span>
         </div>
       </div>
 
@@ -436,19 +661,19 @@ export const Mapa: React.FC<MapaProps> = ({
             {tipoCamada === 'satelite' ? (
               <>
                 <Layers className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Satélite Ativo</span>
+                <span className="hidden sm:inline">Satélite</span>
               </>
             ) : (
               <>
                 <MapIcon className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Mapa Ruas</span>
+                <span className="hidden sm:inline">Ruas</span>
               </>
             )}
           </button>
         ) : (
           <div className="bg-slate-900/95 border border-amber-500/40 px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-300 shadow-xl backdrop-blur-md flex items-center gap-1.5">
             <Radio className="w-3.5 h-3.5 text-amber-400" />
-            <span>Radar Ativo</span>
+            <span className="hidden sm:inline">Radar</span>
           </div>
         )}
 
@@ -463,28 +688,15 @@ export const Mapa: React.FC<MapaProps> = ({
           </button>
         )}
 
-        {/* Botão Fixo de Centralizar Localização */}
+        {/* Botão Fixo de Centralizar Localização / Voltar ao GPS */}
         <button
-          onClick={centralizarLocalizacao}
+          onClick={handleVoltarAoGPS}
           className="bg-slate-900/95 hover:bg-slate-800 active:scale-95 text-blue-400 border border-slate-700 p-2 rounded-lg shadow-xl backdrop-blur-md transition-all flex items-center justify-center"
-          title="Minha Localização"
+          title={estaExplorando ? "Voltar ao Meu GPS" : "Centralizar Minha Localização"}
         >
           <LocateFixed className="w-4 h-4 text-blue-400" />
         </button>
       </div>
-
-      {/* Botão Flutuante de Centralizar Minha Localização (quando o mapa for mexido/deslocado) */}
-      {mapaDeslocado && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[1000] animate-bounce">
-          <button
-            onClick={centralizarLocalizacao}
-            className="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white border border-emerald-400/50 px-4 py-2 rounded-full font-bold text-xs shadow-2xl backdrop-blur-md flex items-center gap-2 transition-all ring-4 ring-emerald-500/30"
-          >
-            <Crosshair className="w-4 h-4 animate-spin" style={{ animationDuration: '3s' }} />
-            <span>Centralizar Minha Localização</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 };

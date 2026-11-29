@@ -177,3 +177,58 @@ export async function pararWatcherGPS(watchId: string | number | null): Promise<
     navigator.geolocation.clearWatch(watchId);
   }
 }
+
+export interface ResultadoBuscaLocal {
+  nomeFormatado: string;
+  cidade: string;
+  uf: string;
+  lat: number;
+  lng: number;
+}
+
+/**
+ * Busca localidades, cidades, bairros ou ruas no Brasil para exploração prévia
+ */
+export async function geocodificarLocalidade(query: string): Promise<ResultadoBuscaLocal[]> {
+  if (!query || query.trim().length < 2) return [];
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4500);
+
+    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=br&limit=6&addressdetails=1`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'EcoTanqueApp/1.0 (contact@ecotanque.app)',
+        'Accept-Language': 'pt-BR,pt;q=0.9',
+      },
+    });
+    clearTimeout(timeoutId);
+
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        return data.map((d: any) => {
+          const addr = d.address || {};
+          const cidade = addr.city || addr.town || addr.municipality || addr.village || addr.county || 'Localidade';
+          const uf = addr['ISO3166-2-lvl4'] ? addr['ISO3166-2-lvl4'].replace('BR-', '') : (addr.state || 'BR');
+          const parteInicial = d.display_name.split(',')[0];
+          const nomeFormatado = `${parteInicial} - ${cidade}/${uf}`;
+
+          return {
+            nomeFormatado,
+            cidade,
+            uf,
+            lat: parseFloat(d.lat),
+            lng: parseFloat(d.lon),
+          };
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Erro ao geocodificar localidade:', err);
+  }
+
+  return [];
+}
