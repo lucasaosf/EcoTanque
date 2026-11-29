@@ -33,11 +33,11 @@ import { obterStatusAssinatura, type InfoAssinatura } from './services/subscript
 import { Sparkles, AlertCircle, WifiOff, List, Map as MapIcon, Navigation } from 'lucide-react';
 
 export const App: React.FC = () => {
-  // Posição inicial: recupera última posição salva offline ou padrão
+  // Posição inicial: recupera última posição salva offline ou padrão oficial da região
   const posicaoCache = useMemo(() => obterUltimaPosicaoSalva(), []);
-  const [lat, setLat] = useState<number>(posicaoCache?.lat ?? -23.5682);
-  const [lng, setLng] = useState<number>(posicaoCache?.lng ?? -46.6534);
-  const [cidadeNome, setCidadeNome] = useState<string>(posicaoCache?.cidadeNome ?? 'São Paulo (SP)');
+  const [lat, setLat] = useState<number>(posicaoCache?.lat ?? -22.9850);
+  const [lng, setLng] = useState<number>(posicaoCache?.lng ?? -49.8700);
+  const [cidadeNome, setCidadeNome] = useState<string>(posicaoCache?.cidadeNome ?? 'Ourinhos (SP)');
   const [gpsReal, setGpsReal] = useState<{ lat: number; lng: number } | null>(null);
   const [carregandoGPS, setCarregandoGPS] = useState<boolean>(false);
   const [mensagemGPS, setMensagemGPS] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export const App: React.FC = () => {
 
   // Filtros
   const [combustivel, setCombustivel] = useState<CombustivelTipo>('gasolina_comum');
-  const [raioKm, setRaioKm] = useState<number>(5);
+  const [raioKm, setRaioKm] = useState<number>(8);
   const ordem: OrdemBusca = 'preco';
   const [visualizacao, setVisualizacao] = useState<'mapa' | 'lista'>('mapa');
 
