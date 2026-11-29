@@ -1,5 +1,5 @@
 // Serviço de Verificação Automática de Atualizações e Conectividade
-export const VERSAO_ATUAL_APP = '1.0.0';
+export const VERSAO_ATUAL_APP = '1.0.1';
 
 export interface InfoAtualizacao {
   temAtualizacao: boolean;

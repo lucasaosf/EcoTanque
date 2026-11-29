@@ -83,10 +83,16 @@ jobs:
       - name: Publicar Release Oficial no GitHub
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "⛽ EcoTanque v1.0.0 - APK Direto & Pacote Play Store (AAB)"
+          tag_name: v1.0.1
+          name: "⛽ EcoTanque v1.0.1 - APK Direto & Pacote Play Store (AAB)"
           body: |
-            ## 📱 Pacotes de Distribuição Android - EcoTanque
+            ## 📱 Pacotes de Distribuição Android - EcoTanque (v1.0.1)
+
+            ### 🚀 Novidades desta Versão:
+            * **Correção do Mapa:** Estabilidade total ao abrir o aplicativo, eliminando trepidação, oscilação de zoom ou conflitos de câmera.
+            * **Filtros Simplificados:** Topo limpo e direto apenas com os tipos de combustível, maximizando a área do mapa.
+            * **Zoom Inteligente:** Alcance de busca adaptado em tempo real ao zoom na tela do mapa.
+            * **Exploração Antecipada:** Botão flutuante *"Buscar postos nesta área"* e barra de busca por cidades e bairros.
 
             ### 1. 📥 Para Instalar Direto no Celular (APK Independente):
             * **Arquivo:** `EcoTanque-Combustivel-Brasil.apk`
@@ -94,11 +100,10 @@ jobs:
 
             ### 2. 🏪 Para Publicar na Google Play Store (App Bundle Oficial):
             * **Arquivo:** `EcoTanque-GooglePlay-Production.aab`
-            * Pacote oficial assinado e otimizado no formato exigido pela Google Play Console.
-            * Inclui suporte a anúncios AdMob (Free) e assinatura mensal EcoTanque PRO (R$ 14,90/mês).
+            * Pacote oficial assinado e otimizado no formato exigido pela Google Play Console (VersionCode 2, VersionName 1.0.1).
 
             ---
-            * **Versão:** 1.0.0 Oficial
+            * **Versão:** 1.0.1 Oficial
             * **Compatibilidade:** Android 7.0 a Android 15 (Target SDK 35)
             * **Política de Privacidade:** [docs/index.html](https://github.com/lucasaosf/EcoTanque/blob/main/PRIVACY_POLICY.md)
           files: |

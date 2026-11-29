@@ -81,6 +81,10 @@ export const Mapa: React.FC<MapaProps> = ({
   const routePolylineRef = useRef<L.Polyline | null>(null);
   const usuarioCoordsRef = useRef({ lat: usuarioLat, lng: usuarioLng });
   usuarioCoordsRef.current = { lat: usuarioLat, lng: usuarioLng };
+  const ultimaCoordCentralizadaRef = useRef<{ lat: number; lng: number } | null>(null);
+  const zoomTimeoutRef = useRef<any>(null);
+  const raioKmRef = useRef<number>(raioKm);
+  raioKmRef.current = raioKm;
 
   // Estados interativos
   const [tipoCamada, setTipoCamada] = useState<'satelite' | 'ruas'>('satelite');
@@ -215,17 +219,24 @@ export const Mapa: React.FC<MapaProps> = ({
       });
 
       map.on('zoomend', () => {
-        const bounds = map.getBounds();
-        const center = bounds.getCenter();
-        const northEast = bounds.getNorthEast();
-        const distKm = calcularDistanciaKm(center.lat, center.lng, northEast.lat, northEast.lng);
-        const raioCalculado = Math.min(50, Math.max(1.5, Math.round(distKm * 10) / 10));
+        // Debounce para evitar disparos em cascata durante a animação de zoom
+        if (zoomTimeoutRef.current) clearTimeout(zoomTimeoutRef.current);
+        zoomTimeoutRef.current = setTimeout(() => {
+          if (!mapInstanceRef.current) return;
+          const bounds = mapInstanceRef.current.getBounds();
+          const center = bounds.getCenter();
+          const northEast = bounds.getNorthEast();
+          const distKm = calcularDistanciaKm(center.lat, center.lng, northEast.lat, northEast.lng);
+          const raioCalculado = Math.min(50, Math.max(1.5, Math.round(distKm * 10) / 10));
 
-        // Ajusta automaticamente o raio de busca conforme o usuário aproxima ou afasta o zoom
-        if (onMudarRaioZoom) {
-          onMudarRaioZoom(raioCalculado);
-        }
+          // Notifica apenas se a alteração for significativa (evita micro-flutuações e travamentos)
+          if (onMudarRaioZoom && Math.abs(raioCalculado - raioKmRef.current) >= 1.0) {
+            raioKmRef.current = raioCalculado;
+            onMudarRaioZoom(raioCalculado);
+          }
+        }, 500);
 
+        const center = map.getCenter();
         const dist = calcularDistanciaKm(
           usuarioCoordsRef.current.lat,
           usuarioCoordsRef.current.lng,
@@ -312,16 +323,24 @@ export const Mapa: React.FC<MapaProps> = ({
     setMapaDeslocado(false);
   }, [usuarioLat, usuarioLng]);
 
-  // 4. Atualização da posição do usuário (quando a cidade muda externamente ou GPS é obtido)
+  // 4. Atualização da posição do usuário (apenas quando o GPS muda de coordenadas)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    map.invalidateSize();
+    // Apenas centraliza a câmera se houver deslocamento real significativo (ex: novo GPS detectado)
+    const distMudanca = ultimaCoordCentralizadaRef.current
+      ? calcularDistanciaKm(
+          ultimaCoordCentralizadaRef.current.lat,
+          ultimaCoordCentralizadaRef.current.lng,
+          usuarioLat,
+          usuarioLng
+        )
+      : 999;
 
-    // Quando novas coordenadas chegam (ex: GPS ativado na abertura), centraliza o mapa no usuário
-    if (!mapaDeslocado) {
-      map.setView([usuarioLat, usuarioLng], 15);
+    if (!mapaDeslocado && distMudanca > 0.05) {
+      map.setView([usuarioLat, usuarioLng], map.getZoom() || 14);
+      ultimaCoordCentralizadaRef.current = { lat: usuarioLat, lng: usuarioLng };
     }
 
     // Atualiza marcador de GPS do usuário
@@ -347,8 +366,13 @@ export const Mapa: React.FC<MapaProps> = ({
 
       userMarkerRef.current.bindPopup('<strong>📍 Sua Localização Atual</strong>');
     }
+  }, [usuarioLat, usuarioLng, mapaDeslocado]);
 
-    // Círculo translúcido do raio de busca
+  // Círculo translúcido do raio de busca (atualiza isoladamente sem mexer na câmera do mapa)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
     if (userCircleRef.current) {
       userCircleRef.current.setLatLng([usuarioLat, usuarioLng]);
       userCircleRef.current.setRadius(raioKm * 1000);
@@ -361,7 +385,7 @@ export const Mapa: React.FC<MapaProps> = ({
         weight: 1.8,
       }).addTo(map);
     }
-  }, [usuarioLat, usuarioLng, raioKm]);
+  }, [raioKm, usuarioLat, usuarioLng]);
 
   // 5. Renderização dos Marcadores de Todos os Postos no Mapa
   useEffect(() => {
@@ -487,24 +511,7 @@ export const Mapa: React.FC<MapaProps> = ({
 
       layer.addLayer(marker);
     });
-
-    // Enquadramento inicial nos postos apenas se não houver rota ativa e não foi mexido manualmente
-    if (!rotaAtiva && !mapaDeslocado) {
-      try {
-        if (latLngsParaEnquadrar.length > 1) {
-          const bounds = L.latLngBounds(latLngsParaEnquadrar);
-          map.fitBounds(bounds, {
-            padding: [50, 50],
-            maxZoom: 15,
-          });
-        } else {
-          map.setView([usuarioLat, usuarioLng], 15);
-        }
-      } catch (e) {
-        console.warn('Erro fitBounds', e);
-      }
-    }
-  }, [postos, combustivelSelecionado, postoDestino, rotaAtiva, usuarioLat, usuarioLng, onSelecionarPosto]);
+  }, [postos, combustivelSelecionado, postoDestino, usuarioLat, usuarioLng, onSelecionarPosto]);
 
   // 6. Traçado de rota veicular com Leaflet polyline
   useEffect(() => {
