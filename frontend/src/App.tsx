@@ -18,9 +18,7 @@ import {
 } from './services/gpsService';
 import { calcularRotaVeicular, type RotaDetalhada } from './services/routingService';
 import { 
-  verificarAtualizacaoDisponivel, 
-  registrarListenersConexao, 
-  type InfoAtualizacao 
+  registrarListenersConexao 
 } from './services/updateService';
 import { Header } from './components/Header';
 import { Filtros } from './components/Filtros';
@@ -29,7 +27,6 @@ import { ListaPostos } from './components/ListaPostos';
 import { PainelNavegacao } from './components/PainelNavegacao';
 import { CalculadoraFlex } from './components/CalculadoraFlex';
 import { ModalAtualizarPreco } from './components/ModalAtualizarPreco';
-import { ModalAtualizacaoDisponivel } from './components/ModalAtualizacaoDisponivel';
 import { ModalPlanoPro } from './components/ModalPlanoPro';
 import { BannerAnuncio } from './components/BannerAnuncio';
 import { obterStatusAssinatura, type InfoAssinatura } from './services/subscriptionService';
@@ -49,7 +46,6 @@ export const App: React.FC = () => {
   // Status de Conectividade e Auto-Sincronização
   const [estaOnline, setEstaOnline] = useState<boolean>(navigator.onLine);
   const [sincronizandoDados, setSincronizandoDados] = useState<boolean>(false);
-  const [infoAtualizacao, setInfoAtualizacao] = useState<InfoAtualizacao | null>(null);
 
   // Filtros
   const [combustivel, setCombustivel] = useState<CombustivelTipo>('gasolina_comum');
@@ -229,17 +225,7 @@ export const App: React.FC = () => {
     setEstaOnline(true);
     setSincronizandoDados(true);
 
-    // 1. Verifica se há nova versão do APK disponível no GitHub
-    try {
-      const update = await verificarAtualizacaoDisponivel();
-      if (update.temAtualizacao) {
-        setInfoAtualizacao(update);
-      }
-    } catch (e) {
-      console.warn('Erro ao checar atualizacao de versao', e);
-    }
-
-    // 2. Se forçado ou estiver no GPS, atualiza posição
+    // 1. Se forçado ou estiver no GPS, atualiza posição
     if (forcarGPS || rastreandoAoVivo) {
       const coords = await obterPosicaoAtualDispositivo();
       if (coords) {
@@ -591,14 +577,6 @@ export const App: React.FC = () => {
         assinatura={assinatura}
         onAtualizarAssinatura={() => setAssinatura(obterStatusAssinatura())}
       />
-
-      {/* Modal Automático de Nova Versão Encontrada */}
-      {infoAtualizacao && (
-        <ModalAtualizacaoDisponivel
-          info={infoAtualizacao}
-          onFechar={() => setInfoAtualizacao(null)}
-        />
-      )}
     </div>
   );
 };

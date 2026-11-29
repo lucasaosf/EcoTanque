@@ -11,7 +11,7 @@ export interface InfoAtualizacao {
 }
 
 // Compara duas versões simples semver (ex: "1.0.1" > "1.0.0")
-function ehVersaoMaisRecente(versaoRemota: string, versaoLocal: string): boolean {
+export function ehVersaoMaisRecente(versaoRemota: string, versaoLocal: string): boolean {
   const limpaRemota = versaoRemota.replace(/^v/i, '').trim();
   const limpaLocal = versaoLocal.replace(/^v/i, '').trim();
 
@@ -28,50 +28,8 @@ function ehVersaoMaisRecente(versaoRemota: string, versaoLocal: string): boolean
   return false;
 }
 
-// Verifica no GitHub Releases se há uma nova versão do APK disponível
+// Verificação automática desativada a pedido do usuário para não interferir na interface
 export async function verificarAtualizacaoDisponivel(): Promise<InfoAtualizacao> {
-  if (!navigator.onLine) {
-    return { temAtualizacao: false };
-  }
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
-
-    const res = await fetch('https://api.github.com/repos/lucasaosf/EcoTanque/releases/latest', {
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const release = await res.json();
-      const versaoRemota = release.tag_name || '';
-
-      const temNova = ehVersaoMaisRecente(versaoRemota, VERSAO_ATUAL_APP);
-
-      // Localiza o arquivo .apk nos assets da release
-      const assetApk = (release.assets || []).find((a: any) =>
-        a.name && a.name.endsWith('.apk')
-      );
-
-      const downloadUrl = assetApk
-        ? assetApk.browser_download_url
-        : `https://github.com/lucasaosf/EcoTanque/releases/download/${versaoRemota}/EcoTanque-Combustivel-Brasil.apk`;
-
-      return {
-        temAtualizacao: temNova,
-        versaoNova: versaoRemota,
-        nomeRelease: release.name || `EcoTanque ${versaoRemota}`,
-        notasVersao: release.body || 'Correções e melhorias gerais no aplicativo.',
-        downloadUrl: downloadUrl,
-        dataPublicacao: release.published_at,
-      };
-    }
-  } catch (err) {
-    // Falha silenciosa para não incomodar o usuário caso esteja sem internet ou GitHub instável
-    console.warn('Verificação de atualização em segundo plano indisponível', err);
-  }
-
   return { temAtualizacao: false };
 }
 
