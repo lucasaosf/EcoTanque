@@ -33,18 +33,7 @@ import { ModalAtualizacaoDisponivel } from './components/ModalAtualizacaoDisponi
 import { ModalPlanoPro } from './components/ModalPlanoPro';
 import { BannerAnuncio } from './components/BannerAnuncio';
 import { obterStatusAssinatura, type InfoAssinatura } from './services/subscriptionService';
-import { MapPin, Sparkles, AlertCircle, Navigation, WifiOff, List, Map as MapIcon } from 'lucide-react';
-
-const CIDADES_TESTE = [
-  { nome: 'São Paulo (SP)', lat: -23.5682, lng: -46.6534 },
-  { nome: 'Rio de Janeiro (RJ)', lat: -22.9436, lng: -43.1812 },
-  { nome: 'Curitiba (PR)', lat: -25.4439, lng: -49.2891 },
-  { nome: 'Belo Horizonte (MG)', lat: -19.9388, lng: -43.9332 },
-  { nome: 'Brasília (DF)', lat: -15.8234, lng: -47.9255 },
-  { nome: 'Salvador (BA)', lat: -12.9815, lng: -38.4552 },
-  { nome: 'Porto Alegre (RS)', lat: -30.0245, lng: -51.2023 },
-  { nome: 'Goiânia (GO)', lat: -16.7118, lng: -49.2711 },
-];
+import { Sparkles, AlertCircle, WifiOff, List, Map as MapIcon, Navigation } from 'lucide-react';
 
 export const App: React.FC = () => {
   // Posição inicial: recupera última posição salva offline ou padrão
@@ -65,7 +54,7 @@ export const App: React.FC = () => {
   // Filtros
   const [combustivel, setCombustivel] = useState<CombustivelTipo>('gasolina_comum');
   const [raioKm, setRaioKm] = useState<number>(5);
-  const [ordem, setOrdem] = useState<OrdemBusca>('preco');
+  const ordem: OrdemBusca = 'preco';
   const [visualizacao, setVisualizacao] = useState<'mapa' | 'lista'>('mapa');
 
   // Dados dos Postos
@@ -192,9 +181,11 @@ export const App: React.FC = () => {
   }, []);
 
   // Busca postos em uma área remota ou navegada no mapa (para conferir com antecedência sem estar lá)
-  const handleBuscarNestaArea = useCallback(async (novaLat: number, novaLng: number, nomeLocalidade?: string) => {
+  const handleBuscarNestaArea = useCallback(async (novaLat: number, novaLng: number, nomeLocalidade?: string, raioPersonalizado?: number) => {
+    const raioFinal = raioPersonalizado ?? raioKm;
     setLat(novaLat);
     setLng(novaLng);
+    if (raioPersonalizado) setRaioKm(raioPersonalizado);
     setRastreandoAoVivo(false); // Pausa para o GPS físico não sobrescrever a exploração antecipada
     setSincronizandoDados(true);
     setPostoDestino(null);
@@ -212,7 +203,7 @@ export const App: React.FC = () => {
     }
 
     try {
-      const postosReais = await buscarPostosReaisOSM(novaLat, novaLng, raioKm);
+      const postosReais = await buscarPostosReaisOSM(novaLat, novaLng, raioFinal);
       if (postosReais.length > 0) {
         setPostos((anteriores) => {
           const idsReais = new Set(postosReais.map((p) => p.id));
@@ -358,19 +349,6 @@ export const App: React.FC = () => {
     });
   }, [postos, lat, lng, raioKm, combustivel, ordem]);
 
-  // Estatísticas de menor preço e média
-  const { menorPreco, precoMedio } = useMemo(() => {
-    const precos = postosProcessados
-      .map((p) => p.precos[combustivel])
-      .filter((p): p is number => p !== null && p !== undefined);
-
-    if (precos.length === 0) return { menorPreco: null, precoMedio: null };
-
-    const menor = Math.min(...precos);
-    const media = precos.reduce((a, b) => a + b, 0) / precos.length;
-    return { menorPreco: menor, precoMedio: media };
-  }, [postosProcessados, combustivel]);
-
   // Salvar novo preço
   const handleSalvarPreco = (
     postoId: string,
@@ -433,51 +411,6 @@ export const App: React.FC = () => {
         abrirModalPro={() => setModalProAberto(true)}
       />
 
-      {/* Seletor Rápido de Cidades Brasileiras e GPS */}
-      <div className="bg-slate-900/90 border-b border-slate-800 px-4 py-2 overflow-x-auto no-scrollbar flex items-center gap-2 text-xs">
-        {/* Botão de Retornar / Travar no GPS do Celular */}
-        <button
-          onClick={obterLocalizacaoGPS}
-          className={`px-3 py-1 rounded-md text-[11px] whitespace-nowrap transition-all flex items-center gap-1.5 font-bold shrink-0 ${
-            rastreandoAoVivo
-              ? 'bg-emerald-500 text-slate-950 shadow-md ring-2 ring-emerald-400/50'
-              : 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-900/60'
-          }`}
-        >
-          <Navigation className={`w-3 h-3 text-emerald-400 ${carregandoGPS ? 'animate-spin' : ''}`} />
-          <span>📍 Meu GPS Ao Vivo</span>
-        </button>
-
-        <span className="text-[11px] text-slate-500 font-semibold flex items-center gap-1 shrink-0 ml-1">
-          <MapPin className="w-3 h-3 text-slate-400" />
-          Testar:
-        </span>
-        {CIDADES_TESTE.map((c) => {
-          const ativo = cidadeNome === c.nome && !rastreandoAoVivo;
-          return (
-            <button
-              key={c.nome}
-              onClick={() => {
-                setLat(c.lat);
-                setLng(c.lng);
-                setCidadeNome(c.nome);
-                salvarUltimaPosicao(c.lat, c.lng, c.nome);
-                setRastreandoAoVivo(false);
-                setPostoDestino(null);
-                setRotaAtiva(null);
-              }}
-              className={`px-2.5 py-1 rounded-md text-[11px] whitespace-nowrap transition-all shrink-0 ${
-                ativo
-                  ? 'bg-emerald-500 text-slate-950 font-bold shadow-md'
-                  : 'bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700'
-              }`}
-            >
-              {c.nome}
-            </button>
-          );
-        })}
-      </div>
-
       {/* Banner Informativo / Solicitação de Permissão de GPS */}
       {mensagemGPS && (
         <div className="bg-amber-950/90 border-b border-amber-500/50 px-4 py-2 flex items-center justify-between text-xs text-amber-200 shadow-md">
@@ -521,21 +454,16 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Filtros e Métricas */}
+      {/* Filtros Limpos de Combustíveis (Raio de busca ajusta automaticamente pelo zoom do mapa) */}
       <Filtros
         combustivelSelecionado={combustivel}
         onSelecionarCombustivel={setCombustivel}
         raioKm={raioKm}
-        onSelecionarRaio={setRaioKm}
-        ordem={ordem}
-        onSelecionarOrdem={setOrdem}
-        menorPreco={menorPreco}
-        precoMedio={precoMedio}
         totalPostos={postosProcessados.length}
       />
 
       {/* Conteúdo: Alternância entre Mapa e Lista */}
-      <main className="flex-1 relative flex flex-col w-full h-[calc(100vh-210px)] min-h-[460px]">
+      <main className="flex-1 relative flex flex-col w-full h-[calc(100vh-140px)] min-h-[460px]">
         {visualizacao === 'mapa' ? (
           <div className="relative w-full h-full flex-1 flex flex-col">
             <Mapa
@@ -551,6 +479,7 @@ export const App: React.FC = () => {
               onAlternarParaLista={() => setVisualizacao('lista')}
               onBuscarNestaArea={handleBuscarNestaArea}
               onVoltarAoGPS={obterLocalizacaoGPS}
+              onMudarRaioZoom={(novoRaio) => setRaioKm(novoRaio)}
               gpsReal={gpsReal}
               cidadeAtualNome={cidadeNome}
               carregandoPostos={sincronizandoDados}
@@ -640,7 +569,7 @@ export const App: React.FC = () => {
       <CalculadoraFlex
         aberto={modalCalculadoraAberto}
         onFechar={() => setModalCalculadoraAberto(false)}
-        precoGasolinaInicial={menorPreco || 5.59}
+        precoGasolinaInicial={postosProcessados[0]?.precos?.gasolina_comum || 5.59}
         precoEtanolInicial={postosProcessados[0]?.precos?.etanol || 3.59}
       />
 

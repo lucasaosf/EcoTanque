@@ -28,8 +28,9 @@ interface MapaProps {
   rotaAtiva?: RotaDetalhada | null;
   estaOnline?: boolean;
   onAlternarParaLista?: () => void;
-  onBuscarNestaArea: (lat: number, lng: number, nomeLocalidade?: string) => void;
+  onBuscarNestaArea: (lat: number, lng: number, nomeLocalidade?: string, raioPersonalizado?: number) => void;
   onVoltarAoGPS?: () => void;
+  onMudarRaioZoom?: (novoRaio: number) => void;
   gpsReal?: { lat: number; lng: number } | null;
   cidadeAtualNome?: string;
   carregandoPostos?: boolean;
@@ -66,6 +67,7 @@ export const Mapa: React.FC<MapaProps> = ({
   onAlternarParaLista,
   onBuscarNestaArea,
   onVoltarAoGPS,
+  onMudarRaioZoom,
   gpsReal,
   cidadeAtualNome,
   carregandoPostos = false,
@@ -134,14 +136,25 @@ export const Mapa: React.FC<MapaProps> = ({
     onBuscarNestaArea(item.lat, item.lng, item.nomeFormatado);
   };
 
-  // Dispara a busca de postos na área central atual da tela do mapa
+  // Dispara a busca de postos na área central atual da tela do mapa com raio proporcional ao zoom
   const handleBuscarAreaAtual = () => {
     const map = mapInstanceRef.current;
     if (!map) return;
     const center = centroExploracao || { lat: map.getCenter().lat, lng: map.getCenter().lng };
+
+    // Calcula raio real visível no nível de zoom atual da tela
+    const bounds = map.getBounds();
+    const northEast = bounds.getNorthEast();
+    const distKm = calcularDistanciaKm(center.lat, center.lng, northEast.lat, northEast.lng);
+    const raioCalculado = Math.min(50, Math.max(1.5, Math.round(distKm * 10) / 10));
+
+    if (onMudarRaioZoom) {
+      onMudarRaioZoom(raioCalculado);
+    }
+
     setMostrarBotaoBuscarArea(false);
     setMapaDeslocado(false);
-    onBuscarNestaArea(center.lat, center.lng);
+    onBuscarNestaArea(center.lat, center.lng, undefined, raioCalculado);
   };
 
   // Retorna à localização real do GPS do celular
@@ -202,7 +215,17 @@ export const Mapa: React.FC<MapaProps> = ({
       });
 
       map.on('zoomend', () => {
-        const center = map.getCenter();
+        const bounds = map.getBounds();
+        const center = bounds.getCenter();
+        const northEast = bounds.getNorthEast();
+        const distKm = calcularDistanciaKm(center.lat, center.lng, northEast.lat, northEast.lng);
+        const raioCalculado = Math.min(50, Math.max(1.5, Math.round(distKm * 10) / 10));
+
+        // Ajusta automaticamente o raio de busca conforme o usuário aproxima ou afasta o zoom
+        if (onMudarRaioZoom) {
+          onMudarRaioZoom(raioCalculado);
+        }
+
         const dist = calcularDistanciaKm(
           usuarioCoordsRef.current.lat,
           usuarioCoordsRef.current.lng,

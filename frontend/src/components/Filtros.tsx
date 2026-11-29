@@ -1,17 +1,12 @@
 import React from 'react';
-import type { CombustivelTipo, OrdemBusca } from '../types';
-import { Flame, Zap, Truck, Wind, ArrowUpDown, SlidersHorizontal, TrendingDown } from 'lucide-react';
+import type { CombustivelTipo } from '../types';
+import { Flame, Zap, Truck, Wind, Radar } from 'lucide-react';
 
 interface FiltrosProps {
   combustivelSelecionado: CombustivelTipo;
   onSelecionarCombustivel: (tipo: CombustivelTipo) => void;
-  raioKm: number;
-  onSelecionarRaio: (raio: number) => void;
-  ordem: OrdemBusca;
-  onSelecionarOrdem: (ordem: OrdemBusca) => void;
-  menorPreco: number | null;
-  precoMedio: number | null;
-  totalPostos: number;
+  raioKm?: number;
+  totalPostos?: number;
 }
 
 const COMBUSTIVEIS: { id: CombustivelTipo; label: string; icon: any; cor: string }[] = [
@@ -22,24 +17,17 @@ const COMBUSTIVEIS: { id: CombustivelTipo; label: string; icon: any; cor: string
   { id: 'gnv', label: 'GNV', icon: Wind, cor: 'text-teal-400' },
 ];
 
-const RAIOS = [2, 5, 10, 20, 50];
-
 export const Filtros: React.FC<FiltrosProps> = ({
   combustivelSelecionado,
   onSelecionarCombustivel,
   raioKm,
-  onSelecionarRaio,
-  ordem,
-  onSelecionarOrdem,
-  menorPreco,
-  precoMedio,
   totalPostos,
 }) => {
   return (
-    <div className="bg-slate-900 border-b border-slate-800 py-3 px-4 shadow-sm">
-      <div className="max-w-7xl mx-auto space-y-3">
-        {/* Seletor de Combustíveis (Scroll horizontal em mobile) */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+    <div className="bg-slate-900/95 border-b border-slate-800/90 py-2 px-3 sm:px-4 shadow-sm">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
+        {/* Seletor Super Limpo de Combustíveis (apenas os tipos) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           {COMBUSTIVEIS.map((c) => {
             const Icon = c.icon;
             const ativo = combustivelSelecionado === c.id;
@@ -49,8 +37,8 @@ export const Filtros: React.FC<FiltrosProps> = ({
                 onClick={() => onSelecionarCombustivel(c.id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                   ativo
-                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 scale-102 font-bold'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700/80 border border-slate-700'
+                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 font-bold scale-102 ring-2 ring-emerald-400/40'
+                    : 'bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700/80 border border-slate-700/70'
                 }`}
               >
                 <Icon className={`w-3.5 h-3.5 ${ativo ? 'text-slate-950' : c.cor}`} />
@@ -60,63 +48,16 @@ export const Filtros: React.FC<FiltrosProps> = ({
           })}
         </div>
 
-        {/* Linha com Raio, Ordenação e Métricas de Economia */}
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs pt-1">
-          {/* Seletor de Raio */}
-          <div className="flex items-center gap-1.5 text-slate-400">
-            <span className="flex items-center gap-1 text-[11px] font-medium text-slate-400">
-              <SlidersHorizontal className="w-3 h-3 text-emerald-400" />
-              Raio:
-            </span>
-            <div className="flex items-center bg-slate-800 rounded-lg p-0.5 border border-slate-700">
-              {RAIOS.map((r) => (
-                <button
-                  key={r}
-                  onClick={() => onSelecionarRaio(r)}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
-                    raioKm === r
-                      ? 'bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {r}km
-                </button>
-              ))}
-            </div>
+        {/* Indicador de Raio Automático Ajustado pelo Zoom do Mapa */}
+        {raioKm !== undefined && (
+          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400 bg-slate-950/60 px-2.5 py-1 rounded-full border border-slate-800 shrink-0">
+            <Radar className="w-3 h-3 text-emerald-400" />
+            <span>Raio do zoom: <strong className="text-emerald-300">{raioKm} km</strong></span>
+            {totalPostos !== undefined && (
+              <span className="text-slate-500">• {totalPostos} postos</span>
+            )}
           </div>
-
-          {/* Ordenação */}
-          <div className="flex items-center gap-1.5">
-            <ArrowUpDown className="w-3 h-3 text-slate-400" />
-            <select
-              value={ordem}
-              onChange={(e) => onSelecionarOrdem(e.target.value as OrdemBusca)}
-              className="bg-slate-800 text-slate-200 border border-slate-700 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-emerald-500 cursor-pointer"
-            >
-              <option value="preco">Menor Preço</option>
-              <option value="distancia">Mais Próximo</option>
-              <option value="custo_beneficio">Melhor Custo-Benefício</option>
-            </select>
-          </div>
-
-          {/* Destaque de Preço e Economia */}
-          {menorPreco && (
-            <div className="flex items-center gap-2 bg-emerald-950/40 border border-emerald-500/30 rounded-lg px-2.5 py-1 text-emerald-300">
-              <TrendingDown className="w-3.5 h-3.5 text-emerald-400" />
-              <span>
-                Menor: <strong className="text-white">R$ {menorPreco.toFixed(2)}</strong>
-              </span>
-              {precoMedio && (
-                <span className="text-[11px] text-emerald-400/80 hidden sm:inline">
-                  (Média: R$ {precoMedio.toFixed(2)})
-                </span>
-              )}
-              <span className="text-[10px] bg-emerald-500/20 px-1 rounded text-emerald-300">
-                {totalPostos} postos
-              </span>
-            </div>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );
