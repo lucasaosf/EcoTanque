@@ -5,7 +5,6 @@ import { Flame, Zap, Truck, Wind, Radar } from 'lucide-react';
 interface FiltrosProps {
   combustivelSelecionado: CombustivelTipo;
   onSelecionarCombustivel: (tipo: CombustivelTipo) => void;
-  raioKm?: number;
   totalPostos?: number;
 }
 
@@ -20,7 +19,6 @@ const COMBUSTIVEIS: { id: CombustivelTipo; label: string; icon: any; cor: string
 export const Filtros: React.FC<FiltrosProps> = ({
   combustivelSelecionado,
   onSelecionarCombustivel,
-  raioKm,
   totalPostos,
 }) => {
   return (
@@ -48,14 +46,11 @@ export const Filtros: React.FC<FiltrosProps> = ({
           })}
         </div>
 
-        {/* Indicador de Raio Automático Ajustado pelo Zoom do Mapa */}
-        {raioKm !== undefined && (
+        {/* Total de Postos no Radar */}
+        {totalPostos !== undefined && (
           <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400 bg-slate-950/60 px-2.5 py-1 rounded-full border border-slate-800 shrink-0">
             <Radar className="w-3 h-3 text-emerald-400" />
-            <span>Raio do zoom: <strong className="text-emerald-300">{raioKm} km</strong></span>
-            {totalPostos !== undefined && (
-              <span className="text-slate-500">• {totalPostos} postos</span>
-            )}
+            <span className="text-slate-300 font-semibold">{totalPostos} postos na região</span>
           </div>
         )}
       </div>

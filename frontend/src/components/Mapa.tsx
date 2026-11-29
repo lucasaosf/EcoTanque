@@ -30,7 +30,6 @@ interface MapaProps {
   onAlternarParaLista?: () => void;
   onBuscarNestaArea: (lat: number, lng: number, nomeLocalidade?: string, raioPersonalizado?: number) => void;
   onVoltarAoGPS?: () => void;
-  onMudarRaioZoom?: (novoRaio: number) => void;
   gpsReal?: { lat: number; lng: number } | null;
   cidadeAtualNome?: string;
   carregandoPostos?: boolean;
@@ -67,7 +66,6 @@ export const Mapa: React.FC<MapaProps> = ({
   onAlternarParaLista,
   onBuscarNestaArea,
   onVoltarAoGPS,
-  onMudarRaioZoom,
   gpsReal,
   cidadeAtualNome,
   carregandoPostos = false,
@@ -81,10 +79,6 @@ export const Mapa: React.FC<MapaProps> = ({
   const routePolylineRef = useRef<L.Polyline | null>(null);
   const usuarioCoordsRef = useRef({ lat: usuarioLat, lng: usuarioLng });
   usuarioCoordsRef.current = { lat: usuarioLat, lng: usuarioLng };
-  const ultimaCoordCentralizadaRef = useRef<{ lat: number; lng: number } | null>(null);
-  const zoomTimeoutRef = useRef<any>(null);
-  const raioKmRef = useRef<number>(raioKm);
-  raioKmRef.current = raioKm;
 
   // Estados interativos
   const [tipoCamada, setTipoCamada] = useState<'satelite' | 'ruas'>('satelite');
@@ -152,10 +146,6 @@ export const Mapa: React.FC<MapaProps> = ({
     const distKm = calcularDistanciaKm(center.lat, center.lng, northEast.lat, northEast.lng);
     const raioCalculado = Math.min(50, Math.max(1.5, Math.round(distKm * 10) / 10));
 
-    if (onMudarRaioZoom) {
-      onMudarRaioZoom(raioCalculado);
-    }
-
     setMostrarBotaoBuscarArea(false);
     setMapaDeslocado(false);
     onBuscarNestaArea(center.lat, center.lng, undefined, raioCalculado);
@@ -215,37 +205,6 @@ export const Mapa: React.FC<MapaProps> = ({
           setCentroExploracao({ lat: center.lat, lng: center.lng });
           setMostrarBotaoBuscarArea(true);
           setMapaDeslocado(true);
-        }
-      });
-
-      map.on('zoomend', () => {
-        // Debounce para evitar disparos em cascata durante a animação de zoom
-        if (zoomTimeoutRef.current) clearTimeout(zoomTimeoutRef.current);
-        zoomTimeoutRef.current = setTimeout(() => {
-          if (!mapInstanceRef.current) return;
-          const bounds = mapInstanceRef.current.getBounds();
-          const center = bounds.getCenter();
-          const northEast = bounds.getNorthEast();
-          const distKm = calcularDistanciaKm(center.lat, center.lng, northEast.lat, northEast.lng);
-          const raioCalculado = Math.min(50, Math.max(1.5, Math.round(distKm * 10) / 10));
-
-          // Notifica apenas se a alteração for significativa (evita micro-flutuações e travamentos)
-          if (onMudarRaioZoom && Math.abs(raioCalculado - raioKmRef.current) >= 1.0) {
-            raioKmRef.current = raioCalculado;
-            onMudarRaioZoom(raioCalculado);
-          }
-        }, 500);
-
-        const center = map.getCenter();
-        const dist = calcularDistanciaKm(
-          usuarioCoordsRef.current.lat,
-          usuarioCoordsRef.current.lng,
-          center.lat,
-          center.lng
-        );
-        if (dist > 0.8) {
-          setCentroExploracao({ lat: center.lat, lng: center.lng });
-          setMostrarBotaoBuscarArea(true);
         }
       });
 
@@ -323,25 +282,10 @@ export const Mapa: React.FC<MapaProps> = ({
     setMapaDeslocado(false);
   }, [usuarioLat, usuarioLng]);
 
-  // 4. Atualização da posição do usuário (apenas quando o GPS muda de coordenadas)
+  // 4. Atualização da posição do usuário (atualiza apenas marcador azul sem mover a câmera)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
-
-    // Apenas centraliza a câmera se houver deslocamento real significativo (ex: novo GPS detectado)
-    const distMudanca = ultimaCoordCentralizadaRef.current
-      ? calcularDistanciaKm(
-          ultimaCoordCentralizadaRef.current.lat,
-          ultimaCoordCentralizadaRef.current.lng,
-          usuarioLat,
-          usuarioLng
-        )
-      : 999;
-
-    if (!mapaDeslocado && distMudanca > 0.05) {
-      map.setView([usuarioLat, usuarioLng], map.getZoom() || 14);
-      ultimaCoordCentralizadaRef.current = { lat: usuarioLat, lng: usuarioLng };
-    }
 
     // Atualiza marcador de GPS do usuário
     if (userMarkerRef.current) {
@@ -366,7 +310,7 @@ export const Mapa: React.FC<MapaProps> = ({
 
       userMarkerRef.current.bindPopup('<strong>📍 Sua Localização Atual</strong>');
     }
-  }, [usuarioLat, usuarioLng, mapaDeslocado]);
+  }, [usuarioLat, usuarioLng]);
 
   // Círculo translúcido do raio de busca (atualiza isoladamente sem mexer na câmera do mapa)
   useEffect(() => {
@@ -722,7 +666,7 @@ export const Mapa: React.FC<MapaProps> = ({
         <button
           onClick={handleVoltarAoGPS}
           className="bg-slate-900/95 hover:bg-slate-800 active:scale-95 text-blue-400 border border-slate-700 p-2 rounded-lg shadow-xl backdrop-blur-md transition-all flex items-center justify-center"
-          title={estaExplorando ? "Voltar ao Meu GPS" : "Centralizar Minha Localização"}
+          title={estaExplorando || mapaDeslocado ? "Voltar ao Meu GPS" : "Centralizar Minha Localização"}
         >
           <LocateFixed className="w-4 h-4 text-blue-400" />
         </button>

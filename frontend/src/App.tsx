@@ -300,30 +300,6 @@ export const App: React.FC = () => {
     };
   }, [rastreandoAoVivo, postoDestino, tracarRota]);
 
-  // Garante busca automática de postos reais com coordenadas exatas ao navegar pelo mapa ou mudar raio
-  useEffect(() => {
-    let cancelado = false;
-    const timer = setTimeout(async () => {
-      try {
-        const postosReais = await buscarPostosReaisOSM(lat, lng, raioKm);
-        if (cancelado || postosReais.length === 0) return;
-        setPostos((prev) => {
-          const idsReais = new Set(postosReais.map((p) => p.id));
-          const combinados = [...postosReais, ...prev.filter((p) => !idsReais.has(p.id))];
-          salvarPostos(combinados);
-          return combinados;
-        });
-      } catch (e) {
-        console.warn('Erro ao atualizar postos reais da coordenada', e);
-      }
-    }, 450);
-
-    return () => {
-      cancelado = true;
-      clearTimeout(timer);
-    };
-  }, [lat, lng, raioKm]);
-
   // Postos filtrados e ordenados
   const postosProcessados = useMemo(() => {
     return filtrarEOrdenarPostos(postos, {
@@ -440,11 +416,10 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Filtros Limpos de Combustíveis (Raio de busca ajusta automaticamente pelo zoom do mapa) */}
+      {/* Filtros Limpos de Combustíveis */}
       <Filtros
         combustivelSelecionado={combustivel}
         onSelecionarCombustivel={setCombustivel}
-        raioKm={raioKm}
         totalPostos={postosProcessados.length}
       />
 
@@ -465,7 +440,6 @@ export const App: React.FC = () => {
               onAlternarParaLista={() => setVisualizacao('lista')}
               onBuscarNestaArea={handleBuscarNestaArea}
               onVoltarAoGPS={obterLocalizacaoGPS}
-              onMudarRaioZoom={(novoRaio) => setRaioKm(novoRaio)}
               gpsReal={gpsReal}
               cidadeAtualNome={cidadeNome}
               carregandoPostos={sincronizandoDados}
